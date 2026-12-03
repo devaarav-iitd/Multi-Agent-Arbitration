@@ -12,7 +12,7 @@ Every agent returns the same structured response:
                | {"text": ...} ]}
 
 Two backends:
-* ClaudeAgent  - real LLM calls (anthropic SDK, ANTHROPIC_API_KEY). Use this
+* LLMAgent     - real LLM calls (OpenAI or Anthropic, key in .env). Use this
                  for any number you report.
 * SimAgent     - offline stand-in with a fixed skill profile, used to test the
                  pipeline without an API key. Its accuracy is set by the
@@ -97,7 +97,7 @@ Sampling is seeded so the same 500 tasks are used for every run.
 Evaluate the adaptive multi-agent system on the 500-task set.
 
     python scripts/run_eval.py --backend sim              # offline pipeline test (no API key)
-    python scripts/run_eval.py --backend claude --limit 100   # real LLMs (ANTHROPIC_API_KEY)
+    python scripts/run_eval.py --backend llm --limit 100      # real LLMs (key in .env)
 
 Reported:
   * LLM invocations: adaptive vs fixed 3-agent ensemble   -> "unnecessary calls avoided"

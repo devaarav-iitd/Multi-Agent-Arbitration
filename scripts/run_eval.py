@@ -31,15 +31,28 @@ async def main(a):
     orch = Orchestrator(build_roster(a.backend, a.time_scale), parallel=not a.sequential)
     rows = []
     t0 = time.time()
+    try:
+        from arbiter.llm import ApiFatal, QuotaExhausted
+    except Exception:                       # sim backend without SDKs installed
+        ApiFatal = QuotaExhausted = ()
     for i, t in enumerate(tasks):
-        tr = await orch.solve(t)
-        base = await orch.baselines(t)
+        try:
+            tr = await orch.solve(t)
+            base = await orch.baselines(t)
+        except (QuotaExhausted, ApiFatal) as e:
+            kind = "Daily/billing quota reached" if isinstance(e, QuotaExhausted) else "API error"
+            print(f"\nSTOPPED at task {i}/{len(tasks)}: {kind}.\n  {str(e)[:300]}\n"
+                  "Nothing was scored. Successful responses are saved in results/llm_cache.jsonl;\n"
+                  "run the same command again after fixing the limit and it resumes from there.")
+            sys.exit(2)
         orch.learn()
         tr.update({k: v for k, v in base.items() if k not in ("task_id", "category")})
         rows.append(tr)
         if (i + 1) % 50 == 0:
             print(f"  {i + 1}/{len(tasks)}  acc={acc(rows, 'correct'):.3f}  ({time.time() - t0:.0f}s)", flush=True)
 
+    resp = list(orch.cache.values())
+    errors = sum(1 for r in resp if r.error)
     calls = sum(r["calls"] for r in rows)
     ens_calls = sum(r["ensemble_calls"] for r in rows)
     by_cat = defaultdict(list)
@@ -57,7 +70,12 @@ async def main(a):
     summary = {
         "backend": a.backend,
         "note": ("SIMULATED agents: accuracy/calls reflect the simulator's skill settings, "
-                 "not real LLMs. Use --backend claude for reportable numbers.") if a.backend == "sim" else "real LLM run",
+                 "not real LLMs. Use --backend llm for reportable numbers.") if a.backend == "sim" else "real LLM run",
+        "models": {k: getattr(v, "model", "sim") for k, v in orch.roster.items()},
+        "agent_calls": len(resp),
+        "agent_call_errors": errors,
+        "warning": (f"{errors}/{len(resp)} agent calls returned no usable answer; check traces"
+                    if resp and errors / len(resp) > 0.05 else None),
         "tasks": len(rows),
         "tasks_by_category": {k: len(v) for k, v in by_cat.items()},
         "llm_invocations": {"adaptive": calls, "fixed_ensemble": ens_calls,
@@ -90,8 +108,8 @@ async def main(a):
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
     tag = a.backend
-    (out / f"summary_{tag}.json").write_text(json.dumps(summary, indent=2))
-    with open(out / f"traces_{tag}.jsonl", "w") as f:
+    (out / f"summary_{tag}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    with open(out / f"traces_{tag}.jsonl", "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, default=str) + "\n")
     print(json.dumps(summary, indent=2))
@@ -99,7 +117,7 @@ async def main(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", choices=["sim", "claude"], default="sim")
+    ap.add_argument("--backend", choices=["sim", "llm"], default="sim")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--time-scale", type=float, default=0.05, help="sim only: scales simulated latencies")
     ap.add_argument("--order-seed", type=int, default=1)

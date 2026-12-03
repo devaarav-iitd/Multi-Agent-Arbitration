@@ -33,19 +33,57 @@ The arbiter never sees gold answers or hidden tests. They are used only to score
 each decision and, after the decision, to update reliability. Evaluation is
 prequential (decide first, then learn).
 
-## Run
+## Step by step
 
-```bash
-pip install -r requirements.txt
-python -m pytest -q
-python scripts/run_eval.py --backend sim                        # offline pipeline check, no API key
-ANTHROPIC_API_KEY=... python scripts/run_eval.py --backend claude --limit 100
-ANTHROPIC_API_KEY=... python scripts/run_eval.py --backend claude          # all 500
-```
+1. **Get the code and enter the folder**
+   ```bash
+   git clone https://github.com/devaarav-iitd/Multi-Agent-Arbitration.git
+   cd Multi-Agent-Arbitration
+   ```
+2. **Create a virtual environment and install dependencies** (Python 3.10+)
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate          # Windows
+   source .venv/bin/activate        # macOS / Linux
+   pip install -r requirements.txt
+   ```
+3. **Run the tests**
+   ```bash
+   python -m pytest -q
+   ```
+4. **Offline pipeline check** (simulated agents, no key, no cost)
+   ```bash
+   python scripts/run_eval.py --backend sim
+   ```
+   Only checks that everything runs. Don't quote these numbers.
+5. **Add your API key** (only needed for the LLM runs)
+   ```bash
+   copy .env.example .env           # Windows
+   cp .env.example .env             # macOS / Linux
+   ```
+   Open `.env` and set `OPENAI_API_KEY=sk-...`. `.env` is git-ignored; check
+   `git status` before pushing to make sure it is not listed.
+6. **Real run on a small sample first** (to check cost and that the models work)
+   ```bash
+   python scripts/run_eval.py --backend llm --limit 100
+   ```
+7. **Full run on all 500 tasks** (about 1,500 API requests; check your account's
+   requests-per-day limit first)
+   ```bash
+   python scripts/run_eval.py --backend llm
+   ```
+   Results: `results/summary_llm.json` (calls avoided, accuracy of each baseline,
+   latency) and `results/traces_llm.jsonl` (one line per task).
 
-`claude` backend: specialists and the generalist use `ARBITER_CHEAP_MODEL`
-(default `claude-haiku-5-5`), and the judge uses `ARBITER_STRONG_MODEL`
-(default `claude-sonnet-5-5`).
+   If the run hits a daily or billing quota it **stops** instead of scoring the
+   failed calls. Every successful response is cached in
+   `results/llm_cache.jsonl`, so running the same command again resumes where it
+   stopped. Check that `agent_call_errors` in the summary is close to 0 before
+   quoting any number.
+
+Specialists and the generalist use `CHEAP_MODEL` (default `gpt-6-luna`), the
+judge uses `STRONG_MODEL` (default `gpt-6.1-sol`). Set `LLM_PROVIDER=anthropic`
+in `.env` to use Anthropic instead.
 
 ## What is measured (`results/summary_<backend>.json`)
 
@@ -64,10 +102,10 @@ ANTHROPIC_API_KEY=... python scripts/run_eval.py --backend claude          # all
   - share of tasks with an automatic grader verdict
   - share of tasks where an evidence check applied
 
-### Important: `sim` vs `claude`
+### Important: `sim` vs `llm`
 
 `--backend sim` replaces the LLMs with simulated agents whose accuracy,
 confidence and latency come from fixed settings in `agents.py`. It exists only
 to test the pipeline without an API key. **Its accuracy, call counts and
 latencies reflect the simulator settings, not real model behaviour.** Only
-numbers from `--backend claude` describe the system.
+numbers from `--backend llm` describe the system.

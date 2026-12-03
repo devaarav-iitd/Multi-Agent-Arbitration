@@ -12,6 +12,7 @@ import os
 import random
 import re
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from .tasks import render_prompt
@@ -51,25 +52,62 @@ def _parse_json(text: str) -> dict:
     return json.loads(m.group(0)) if m else {}
 
 
-class ClaudeAgent:
-    def __init__(self, name: str, role: str, model: str):
-        import anthropic
-        self.name, self.role, self.model = name, role, model
-        self.client = anthropic.AsyncAnthropic()
+CACHE_FILE = Path(__file__).resolve().parents[1] / "results" / "llm_cache.jsonl"
+_CACHE: dict | None = None
+
+
+def _cache() -> dict:
+    global _CACHE
+    if _CACHE is None:
+        _CACHE = {}
+        if CACHE_FILE.exists():
+            for line in CACHE_FILE.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    d = json.loads(line)
+                    _CACHE[d["key"]] = d
+    return _CACHE
+
+
+class LLMAgent:
+    """Real LLM agent (OpenAI or Anthropic, see llm.py).
+
+    Successful responses are cached in results/llm_cache.jsonl, so a run that
+    stops (quota, crash, Ctrl+C) resumes where it left off.
+    """
+
+    def __init__(self, name: str, role: str, tier: str = "cheap"):
+        from .llm import AsyncLLM
+        self.name, self.role = name, role
+        self.llm = AsyncLLM(tier=tier)
+        self.model = self.llm.model
 
     async def solve(self, task: dict) -> AgentResponse:
+        from .llm import ApiFatal, QuotaExhausted
+        key = f"{self.llm.provider}|{self.model}|{self.role}|{task['id']}"
+        hit = _cache().get(key)
+        if hit:
+            return AgentResponse(self.name, hit["answer"], hit["confidence"], hit["claims"],
+                                 hit["latency_ms"], hit["tokens"])
         t0 = time.perf_counter()
         try:
-            r = await self.client.messages.create(
-                model=self.model, max_tokens=1500, system=ROLES[self.role],
-                messages=[{"role": "user", "content": render_prompt(task) + "\n\n" + FORMAT[task["kind"]]}])
-            text = r.content[0].text
+            text, tokens = await self.llm.complete(
+                ROLES[self.role], render_prompt(task) + "\n\n" + FORMAT[task["kind"]])
+        except (QuotaExhausted, ApiFatal):
+            raise                                   # stop the run, don't score it as wrong
+        lat = (time.perf_counter() - t0) * 1000
+        try:
             d = _parse_json(text)
-            return AgentResponse(self.name, d.get("answer"), float(d.get("confidence", 0.5)),
-                                 d.get("claims", []), (time.perf_counter() - t0) * 1000,
-                                 r.usage.input_tokens + r.usage.output_tokens)
-        except Exception as e:  # malformed JSON, API error
-            return AgentResponse(self.name, None, 0.0, [], (time.perf_counter() - t0) * 1000, 0, str(e))
+            r = AgentResponse(self.name, d.get("answer"), float(d.get("confidence", 0.5)),
+                              d.get("claims", []), lat, tokens)
+        except Exception as e:                      # the model's output was malformed: a real failure
+            return AgentResponse(self.name, None, 0.0, [], lat, tokens, f"parse: {e}")
+        entry = {"key": key, "answer": r.answer, "confidence": r.confidence, "claims": r.claims,
+                 "latency_ms": lat, "tokens": tokens}
+        _cache()[key] = entry
+        CACHE_FILE.parent.mkdir(exist_ok=True)
+        with open(CACHE_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, default=str) + "\n")
+        return r
 
 
 def _u(*keys) -> float:
@@ -148,13 +186,11 @@ class SimAgent:
 
 def build_roster(backend: str = "sim", time_scale: float = 0.05) -> dict:
     """Agent pool: one specialist per category, a generalist and a judge."""
-    if backend == "claude":
-        cheap = os.environ.get("ARBITER_CHEAP_MODEL", "claude-haiku-5-5")
-        strong = os.environ.get("ARBITER_STRONG_MODEL", "claude-sonnet-5-5")
-        roster = {f"{c}_specialist": ClaudeAgent(f"{c}_specialist", c, cheap)
+    if backend == "llm":
+        roster = {f"{c}_specialist": LLMAgent(f"{c}_specialist", c)
                   for c in ("reasoning", "coding", "security", "architecture")}
-        roster["generalist"] = ClaudeAgent("generalist", "generalist", cheap)
-        roster["judge"] = ClaudeAgent("judge", "generalist", strong)
+        roster["generalist"] = LLMAgent("generalist", "generalist")
+        roster["judge"] = LLMAgent("judge", "generalist", tier="strong")
         return roster
 
     base = {"reasoning": 0.55, "coding": 0.55, "security": 0.60, "architecture": 0.60}

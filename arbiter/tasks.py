@@ -29,14 +29,14 @@ def load_tasks(seed: int = 0) -> list[dict]:
     rng = random.Random(seed)
     tasks: list[dict] = []
 
-    gsm = [json.loads(l) for l in open(DATA / "raw" / "test.jsonl")]
+    gsm = [json.loads(l) for l in open(DATA / "raw" / "test.jsonl", encoding="utf-8")]
     for i, r in enumerate(rng.sample(gsm, COUNTS["reasoning"])):
         gold = float(r["answer"].split("####")[-1].strip().replace(",", ""))
         tasks.append({"id": f"reasoning-{i:03d}", "category": "reasoning", "kind": "numeric",
                       "prompt": r["question"], "gold": gold,
                       "meta": {"reference_steps": _gsm8k_steps(r["answer"])}})
 
-    with gzip.open(DATA / "raw" / "HumanEval.jsonl.gz", "rt") as f:
+    with gzip.open(DATA / "raw" / "HumanEval.jsonl.gz", "rt", encoding="utf-8") as f:
         he = [json.loads(l) for l in f]
     for r in he[: COUNTS["coding"]]:
         tasks.append({"id": r["task_id"].replace("/", "-").lower(), "category": "coding", "kind": "code",
@@ -44,13 +44,13 @@ def load_tasks(seed: int = 0) -> list[dict]:
                       "meta": {"entry_point": r["entry_point"], "test": r["test"],
                                "canonical": r["canonical_solution"]}})
 
-    cm = json.load(open(DATA / "raw" / "CyberMetric-500-v1.json"))["questions"]
+    cm = json.load(open(DATA / "raw" / "CyberMetric-500-v1.json", encoding="utf-8"))["questions"]
     for i, r in enumerate(rng.sample(cm, COUNTS["security"])):
         tasks.append({"id": f"security-{i:03d}", "category": "security", "kind": "mcq",
                       "prompt": r["question"], "gold": r["solution"].strip().upper()[:1],
                       "meta": {"options": r["answers"]}})
 
-    arch = json.load(open(DATA / "architecture_mcq.json"))
+    arch = json.load(open(DATA / "architecture_mcq.json", encoding="utf-8"))
     for i, r in enumerate(arch[: COUNTS["architecture"]]):
         tasks.append({"id": f"architecture-{i:03d}", "category": "architecture", "kind": "mcq",
                       "prompt": r["q"], "gold": r["a"], "meta": {"options": r["o"]}})

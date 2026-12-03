@@ -55,7 +55,7 @@ def _program(task: dict, code: str) -> str:
 def run_python(src: str, timeout: float = 6.0) -> bool:
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "prog.py")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write(src)
         try:
             r = subprocess.run([sys.executable, "-I", p], cwd=d, capture_output=True, timeout=timeout)
@@ -148,7 +148,7 @@ def check_public_examples(task: dict, code: str) -> float | None:
            f"\nimport sys\nsys.exit(0 if _ok == {len(ex)} else 10 + _ok)\n")
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "ex.py")
-        open(p, "w").write(src)
+        open(p, "w", encoding="utf-8").write(src)
         try:
             r = subprocess.run([sys.executable, "-I", p], cwd=d, capture_output=True, timeout=6)
         except subprocess.TimeoutExpired:

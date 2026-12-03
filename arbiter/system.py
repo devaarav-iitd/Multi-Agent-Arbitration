@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 
 from .arbitration import arbitrate, evidence_factor, majority_vote
 from .reliability import AdaptiveThresholds, Reliability
@@ -28,12 +27,15 @@ class Orchestrator:
         return self.cache[k]
 
     async def _stage(self, agents: list[str], task: dict) -> tuple[list, float]:
-        t0 = time.perf_counter()
+        """Run a stage. Its latency is computed from each call's recorded
+        latency (slowest call if parallel, sum if sequential), so runs that
+        resume from the response cache still report real API latencies."""
         if self.parallel:
-            res = await asyncio.gather(*(self._call(a, task) for a in agents))
+            res = list(await asyncio.gather(*(self._call(a, task) for a in agents)))
         else:
             res = [await self._call(a, task) for a in agents]
-        return list(res), (time.perf_counter() - t0) * 1000
+        lat = [r.latency_ms for r in res]
+        return res, (max(lat) if self.parallel else sum(lat))
 
     async def _deliberate(self, task: dict, arb: dict, responses: list):
         judge = self.roster["judge"]
