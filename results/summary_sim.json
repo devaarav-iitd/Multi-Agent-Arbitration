@@ -1,0 +1,95 @@
+{
+  "backend": "sim",
+  "note": "SIMULATED agents: accuracy/calls reflect the simulator's skill settings, not real LLMs. Use --backend claude for reportable numbers.",
+  "tasks": 500,
+  "tasks_by_category": {
+    "security": 146,
+    "coding": 164,
+    "reasoning": 150,
+    "architecture": 40
+  },
+  "llm_invocations": {
+    "adaptive": 1074,
+    "fixed_ensemble": 1500,
+    "avoided_pct": 28.4,
+    "per_task_adaptive": 2.148
+  },
+  "decision_paths": {
+    "arbitrated": 268,
+    "accepted_stage1": 213,
+    "judge_deliberation": 19
+  },
+  "accuracy": {
+    "specialist_only": 0.818,
+    "judge_only": 0.844,
+    "ensemble_majority": 0.88,
+    "ensemble_arbitrated": 0.932,
+    "adaptive_system": 0.934,
+    "gain_vs_specialist_pp": 11.6,
+    "gain_vs_majority_pp": 5.4,
+    "arbitration_vs_majority_pp": 5.2
+  },
+  "accuracy_by_category": {
+    "security": {
+      "specialist_only": 0.8493,
+      "ensemble_majority": 0.8973,
+      "adaptive_system": 0.9384
+    },
+    "coding": {
+      "specialist_only": 0.8415,
+      "ensemble_majority": 0.878,
+      "adaptive_system": 0.9329
+    },
+    "reasoning": {
+      "specialist_only": 0.7733,
+      "ensemble_majority": 0.8667,
+      "adaptive_system": 0.94
+    },
+    "architecture": {
+      "specialist_only": 0.775,
+      "ensemble_majority": 0.875,
+      "adaptive_system": 0.9
+    }
+  },
+  "latency_ms": {
+    "adaptive_mean": 165.9,
+    "adaptive_same_calls_sequential_mean": 213.5,
+    "parallel_vs_sequential_reduction_pct": 22.3,
+    "fixed_ensemble_sequential_mean": 314.8,
+    "adaptive_vs_sequential_ensemble_reduction_pct": 47.3,
+    "time_scale": 0.05
+  },
+  "contradictions_detected": 592,
+  "evaluation_coverage": {
+    "auto_graded_pct": 100.0,
+    "evidence_check_applicable_pct": 81.2
+  },
+  "final_thresholds": {
+    "accept_conf": {
+      "security": 0.615,
+      "coding": 0.645,
+      "reasoning": 0.725,
+      "architecture": 0.76
+    },
+    "margin": {
+      "security": 0.53,
+      "coding": 0.15,
+      "reasoning": 0.54,
+      "architecture": 0.29
+    }
+  },
+  "final_reliability": {
+    "architecture_specialist|architecture": 0.75,
+    "coding_specialist|coding": 0.833,
+    "generalist|architecture": 0.586,
+    "generalist|coding": 0.646,
+    "generalist|reasoning": 0.701,
+    "generalist|security": 0.702,
+    "judge|architecture": 0.724,
+    "judge|coding": 0.846,
+    "judge|reasoning": 0.793,
+    "judge|security": 0.825,
+    "reasoning_specialist|reasoning": 0.766,
+    "security_specialist|security": 0.84
+  }
+}
